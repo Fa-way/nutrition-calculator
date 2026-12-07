@@ -1,0 +1,1258 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบคำนวณพลังงานและจัดรายการอาหารแลกเปลี่ยน</title>
+    <!-- นำเข้าฟอนต์ภาษาไทย Prompt และ Sarabun เพื่อความสวยงามและอ่านง่าย -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- นำเข้า Tailwind CSS สำหรับตกแต่ง UI -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Sarabun', 'sans-serif'],
+                        display: ['Prompt', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#f0fdfa',
+                            100: '#ccfbf1',
+                            200: '#99f6e4',
+                            500: '#14b8a6',
+                            600: '#0d9488',
+                            700: '#0f766e',
+                            800: '#115e59',
+                            900: '#134e4a',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* ปรับแต่ง Scrollbar และซ่อนลูกศรในช่องกรอกตัวเลขให้สะอาดตา */
+        input[type=number]::-webkit-inner-spin-button,
+        input[type=number]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type=number] {
+            -moz-appearance: textfield;
+        }
+        .table-sticky-col {
+            position: sticky;
+            left: 0;
+            z-index: 10;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased selection:bg-brand-100 selection:text-brand-900">
+
+    <!-- แถบนำทางด้านบน (Header) -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-sm shrink-0">
+                    <!-- ไอคอนโภชนาการ -->
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="font-display text-lg sm:text-xl font-bold text-slate-900 leading-tight">
+                        คำนวณพลังงาน & จัดรายการอาหารแลกเปลี่ยน
+                    </h1>
+                    <p class="text-xs sm:text-sm text-slate-500">
+                        เครื่องมือประเมินความต้องการพลังงาน สารอาหารหลัก และการนับคาร์บรายมื้อ
+                    </p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 self-start sm:self-auto">
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-brand-50 text-brand-700 border border-brand-200">
+                    <span class="w-2 h-2 rounded-full bg-brand-500"></span>
+                    ใช้งานได้ทันที ไม่ต้องสมัครสมาชิก
+                </span>
+            </div>
+        </div>
+    </header>
+
+    <!-- พื้นที่เนื้อหาหลัก -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- 1. แถบเลือกกลุ่มเป้าหมาย (Target Group Selector) -->
+        <section aria-label="เลือกกลุ่มเป้าหมาย">
+            <div class="bg-white rounded-2xl p-2 shadow-sm border border-slate-200/80">
+                <div id="groupTabsContainer" class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <!-- ปุ่มแท็บกลุ่มเป้าหมายจะถูกสร้างจาก JavaScript (POPULATION_CONFIGS) -->
+                </div>
+            </div>
+            <!-- กล่องแสดงคำแนะนำ/ข้อจำกัดเฉพาะกลุ่ม (ปรับเปลี่ยนอัตโนมัติตามแท็บที่เลือก) -->
+            <div id="groupNoticeBox" class="mt-3 rounded-xl p-3.5 text-sm border transition-all duration-200"></div>
+        </section>
+
+        <!-- 2. ส่วนกรอกข้อมูลพื้นฐาน + ผลลัพธ์พลังงาน (แบ่ง 2 คอลัมน์บนจอใหญ่) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+            <!-- คอลัมน์ซ้าย: ฟอร์มกรอกข้อมูลพื้นฐาน (5 ส่วน) -->
+            <section class="lg:col-span-5 bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 sm:p-6 space-y-5">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                    <h2 class="font-display text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+                        <span class="w-6 h-6 rounded-lg bg-brand-100 text-brand-700 text-xs font-bold flex items-center justify-center">1</span>
+                        ข้อมูลพื้นฐานและกิจกรรม
+                    </h2>
+                    <button type="button" id="resetProfileBtn" class="text-xs text-slate-500 hover:text-brand-600 font-medium underline underline-offset-2">
+                        คืนค่าเริ่มต้น
+                    </button>
+                </div>
+
+                <!-- เพศ -->
+                <div>
+                    <label class="block text-sm font-semibold text-slate-700 mb-2">เพศ</label>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <button type="button" data-gender="male" class="gender-btn py-2.5 px-4 rounded-xl border text-sm font-semibold flex items-center justify-center gap-2 transition-all">
+                            <span>👨</span> ชาย
+                        </button>
+                        <button type="button" data-gender="female" class="gender-btn py-2.5 px-4 rounded-xl border text-sm font-semibold flex items-center justify-center gap-2 transition-all">
+                            <span>👩</span> หญิง
+                        </button>
+                    </div>
+                </div>
+
+                <!-- อายุ, น้ำหนัก, ส่วนสูง -->
+                <div class="grid grid-cols-3 gap-3">
+                    <div>
+                        <label for="inputAge" class="block text-xs sm:text-sm font-semibold text-slate-700 mb-1.5">อายุ (ปี)</label>
+                        <input type="number" id="inputAge" min="1" max="120" value="35"
+                            class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-center font-semibold text-slate-900 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition">
+                    </div>
+                    <div>
+                        <label for="inputWeight" class="block text-xs sm:text-sm font-semibold text-slate-700 mb-1.5">น้ำหนัก (กก.)</label>
+                        <input type="number" id="inputWeight" min="10" max="300" step="0.1" value="65"
+                            class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-center font-semibold text-slate-900 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition">
+                    </div>
+                    <div>
+                        <label for="inputHeight" class="block text-xs sm:text-sm font-semibold text-slate-700 mb-1.5">ส่วนสูง (ซม.)</label>
+                        <input type="number" id="inputHeight" min="50" max="250" step="0.5" value="165"
+                            class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-center font-semibold text-slate-900 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition">
+                    </div>
+                </div>
+
+                <!-- แสดงผล BMI อัตโนมัติ -->
+                <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200/80 flex items-center justify-between">
+                    <div>
+                        <div class="text-xs text-slate-500 font-medium">ดัชนีมวลกาย (BMI มาตรฐานเอเชีย)</div>
+                        <div class="flex items-baseline gap-2 mt-0.5">
+                            <span id="bmiValue" class="font-display text-2xl font-bold text-slate-900">23.88</span>
+                            <span class="text-xs text-slate-500">กก./ม.²</span>
+                        </div>
+                    </div>
+                    <span id="bmiBadge" class="px-3 py-1.5 rounded-xl text-xs font-bold border">
+                        น้ำหนักเกิน
+                    </span>
+                </div>
+
+                <!-- ระดับกิจกรรม (Activity Factor) -->
+                <div>
+                    <label for="selectActivity" class="block text-sm font-semibold text-slate-700 mb-1.5">
+                        ระดับกิจกรรมทางกาย (Activity Factor)
+                    </label>
+                    <select id="selectActivity" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition">
+                        <!-- ตัวเลือกสร้างจาก POPULATION_CONFIGS -->
+                    </select>
+                </div>
+
+                <!-- ระดับความเครียด/เจ็บป่วย (Stress Factor) - แสดงเฉพาะกลุ่มผู้สูงอายุ/ผู้ป่วย -->
+                <div id="stressFactorWrapper" class="hidden">
+                    <label for="selectStress" class="block text-sm font-semibold text-slate-700 mb-1.5">
+                        ระดับความเครียด / ภาวะเจ็บป่วย (Stress Factor)
+                    </label>
+                    <select id="selectStress" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition">
+                        <!-- ตัวเลือกสร้างจาก POPULATION_CONFIGS -->
+                    </select>
+                </div>
+
+                <!-- ตัวคูณสูตรน้ำหนักตัว x Factor - แสดงเฉพาะบุคคลทั่วไป -->
+                <div id="quickFactorWrapper">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label for="selectQuickFactor" class="text-sm font-semibold text-slate-700">
+                            เกณฑ์สูตร น้ำหนักตัว × Factor
+                        </label>
+                        <label class="inline-flex items-center gap-1.5 text-xs text-brand-700 font-medium cursor-pointer">
+                            <input type="checkbox" id="autoQuickFactor" checked class="rounded text-brand-600 focus:ring-brand-500">
+                            เลือกอัตโนมัติตาม BMI
+                        </label>
+                    </div>
+                    <select id="selectQuickFactor" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition">
+                        <!-- ตัวเลือกสร้างจาก POPULATION_CONFIGS -->
+                    </select>
+                </div>
+
+                <!-- ปรับพลังงานตามเป้าหมาย / ภาวะโภชนาการ -->
+                <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label for="selectGoalAdjust" class="text-sm font-semibold text-slate-700">
+                            ปรับพลังงานตามภาวะโภชนาการ (kcal)
+                        </label>
+                        <label class="inline-flex items-center gap-1.5 text-xs text-brand-700 font-medium cursor-pointer">
+                            <input type="checkbox" id="autoGoalAdjust" checked class="rounded text-brand-600 focus:ring-brand-500">
+                            แนะนำอัตโนมัติ
+                        </label>
+                    </div>
+                    <select id="selectGoalAdjust" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none transition">
+                        <option value="500">ผอมมาก (+500 kcal/วัน)</option>
+                        <option value="300">ผอม / ต้องการเพิ่มน้ำหนัก (+300 kcal/วัน)</option>
+                        <option value="0" selected>ปกติ / คงน้ำหนัก (0 kcal/วัน)</option>
+                        <option value="-300">น้ำหนักเกิน / อ้วนระดับ 1 (-300 kcal/วัน)</option>
+                        <option value="-500">อ้วนมาก / ลดน้ำหนักเข้มข้น (-500 kcal/วัน)</option>
+                    </select>
+                </div>
+            </section>
+
+            <!-- คอลัมน์ขวา: ผลลัพธ์พลังงาน + สัดส่วนสารอาหารหลัก (7 ส่วน) -->
+            <div class="lg:col-span-7 space-y-6">
+
+                <!-- 3. การ์ดเปรียบเทียบสูตรคำนวณพลังงาน -->
+                <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 sm:p-6">
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 border-b border-slate-100 pb-3 mb-4">
+                        <h2 class="font-display text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+                            <span class="w-6 h-6 rounded-lg bg-brand-100 text-brand-700 text-xs font-bold flex items-center justify-center">2</span>
+                            เลือกสูตรคำนวณพลังงานเป้าหมาย
+                        </h2>
+                        <span class="text-xs text-slate-500">คลิกที่การ์ดเพื่อเลือกใช้คำนวณสัดส่วนสารอาหาร</span>
+                    </div>
+
+                    <div id="formulaCardsContainer" class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                        <!-- การ์ดสูตรคำนวณจะถูกสร้างจาก JavaScript -->
+                    </div>
+                </section>
+
+                <!-- 4. ส่วนกำหนดสัดส่วนสารอาหารหลัก (Macronutrient Distribution) -->
+                <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 sm:p-6">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 mb-4">
+                        <h2 class="font-display text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+                            <span class="w-6 h-6 rounded-lg bg-brand-100 text-brand-700 text-xs font-bold flex items-center justify-center">3</span>
+                            เป้าหมายพลังงานและสารอาหารหลัก
+                        </h2>
+                        <div class="flex items-center gap-2">
+                            <span id="macroSumBadge" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                รวมสัดส่วน: 100%
+                            </span>
+                            <button type="button" id="resetMacroBtn" class="text-xs text-slate-500 hover:text-brand-600 font-medium underline underline-offset-2">
+                                ค่ามาตรฐาน (51/19/30)
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- แบนเนอร์แสดงพลังงานเป้าหมายสุทธิที่เลือกใช้ -->
+                    <div class="bg-gradient-to-r from-brand-700 to-brand-600 rounded-2xl p-4 sm:p-5 text-white mb-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-sm">
+                        <div>
+                            <div class="text-xs text-brand-100 font-medium">สูตรที่เลือกใช้: <span id="selectedFormulaLabel" class="font-bold text-white underline">Harris-Benedict</span></div>
+                            <div class="text-sm text-brand-50 mt-0.5">พลังงานเป้าหมายต่อวัน (รวมปรับตามภาวะโภชนาการ)</div>
+                        </div>
+                        <div class="flex items-baseline gap-2">
+                            <span id="targetEnergyDisplay" class="font-display text-3xl sm:text-4xl font-extrabold tracking-tight">1,850</span>
+                            <span class="text-sm font-medium text-brand-100">kcal / วัน</span>
+                        </div>
+                    </div>
+
+                    <!-- ปรับ % และแสดงเป้าหมาย Carb / Protein / Fat -->
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                        <!-- Carbohydrate -->
+                        <div class="rounded-xl border border-amber-200/80 bg-amber-50/40 p-3.5">
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="text-sm font-bold text-amber-900">คาร์โบไฮเดรต</span>
+                                <div class="flex items-center gap-1 bg-white border border-amber-300 rounded-lg px-2 py-0.5">
+                                    <input type="number" id="pctCarb" min="0" max="100" value="51"
+                                        class="w-10 text-right font-bold text-sm text-amber-900 outline-none">
+                                    <span class="text-xs font-bold text-amber-700">%</span>
+                                </div>
+                            </div>
+                            <div class="flex items-baseline justify-between mt-3">
+                                <div>
+                                    <span id="targetCarbGrams" class="font-display text-2xl font-bold text-amber-950">236</span>
+                                    <span class="text-xs font-semibold text-amber-800">กรัม</span>
+                                </div>
+                                <span id="targetCarbKcal" class="text-xs font-medium text-amber-700">944 kcal</span>
+                            </div>
+                            <div class="text-[11px] text-amber-700/80 mt-1">≈ <span id="targetCarbExchanges">15.7</span> คาร์บ (15g/คาร์บ)</div>
+                        </div>
+
+                        <!-- Protein -->
+                        <div class="rounded-xl border border-rose-200/80 bg-rose-50/40 p-3.5">
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="text-sm font-bold text-rose-900">โปรตีน</span>
+                                <div class="flex items-center gap-1 bg-white border border-rose-300 rounded-lg px-2 py-0.5">
+                                    <input type="number" id="pctPro" min="0" max="100" value="19"
+                                        class="w-10 text-right font-bold text-sm text-rose-900 outline-none">
+                                    <span class="text-xs font-bold text-rose-700">%</span>
+                                </div>
+                            </div>
+                            <div class="flex items-baseline justify-between mt-3">
+                                <div>
+                                    <span id="targetProGrams" class="font-display text-2xl font-bold text-rose-950">88</span>
+                                    <span class="text-xs font-semibold text-rose-800">กรัม</span>
+                                </div>
+                                <span id="targetProKcal" class="text-xs font-medium text-rose-700">352 kcal</span>
+                            </div>
+                            <div class="text-[11px] text-rose-700/80 mt-1">≈ <span id="targetProPerKg">1.35</span> กรัม/น้ำหนักตัว 1 กก.</div>
+                        </div>
+
+                        <!-- Fat -->
+                        <div class="rounded-xl border border-sky-200/80 bg-sky-50/40 p-3.5">
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="text-sm font-bold text-sky-900">ไขมัน</span>
+                                <div class="flex items-center gap-1 bg-white border border-sky-300 rounded-lg px-2 py-0.5">
+                                    <input type="number" id="pctFat" min="0" max="100" value="30"
+                                        class="w-10 text-right font-bold text-sm text-sky-900 outline-none">
+                                    <span class="text-xs font-bold text-sky-700">%</span>
+                                </div>
+                            </div>
+                            <div class="flex items-baseline justify-between mt-3">
+                                <div>
+                                    <span id="targetFatGrams" class="font-display text-2xl font-bold text-sky-950">62</span>
+                                    <span class="text-xs font-semibold text-sky-800">กรัม</span>
+                                </div>
+                                <span id="targetFatKcal" class="text-xs font-medium text-sky-700">555 kcal</span>
+                            </div>
+                            <div class="text-[11px] text-sky-700/80 mt-1">9 kcal / กรัม</div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </div>
+
+        <!-- 5. ตารางกระจายรายการอาหารแลกเปลี่ยนรายมื้อ (Food Exchange & Meal Distribution) -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 sm:p-6 space-y-5">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 border-b border-slate-100 pb-4">
+                <div>
+                    <h2 class="font-display text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+                        <span class="w-6 h-6 rounded-lg bg-brand-100 text-brand-700 text-xs font-bold flex items-center justify-center">4</span>
+                        จัดรายการอาหารแลกเปลี่ยนรายมื้อ (Food Exchange)
+                    </h2>
+                    <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+                        ระบุจำนวน "ส่วน" ของอาหารแต่ละหมวดในแต่ละมื้อ ระบบจะคำนวณพลังงาน สารอาหาร และนับคาร์บให้อัตโนมัติ
+                    </p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" id="loadSampleMealsBtn"
+                        class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-brand-50 text-brand-700 border border-brand-200 hover:bg-brand-100 transition">
+                        📋 โหลดตัวอย่างการจัดมื้อ
+                    </button>
+                    <button type="button" id="clearMealsBtn"
+                        class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">
+                        🗑️ ล้างตัวเลขทั้งหมด
+                    </button>
+                </div>
+            </div>
+
+            <!-- แถบเปรียบเทียบ ที่จัดได้จริง vs เป้าหมายที่ตั้งไว้ (Real-time Comparison Bars) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 bg-slate-50 p-4 rounded-2xl border border-slate-200/80">
+                <!-- พลังงานรวม -->
+                <div class="bg-white p-3.5 rounded-xl border border-slate-200/70">
+                    <div class="flex items-center justify-between text-xs font-semibold text-slate-500 mb-1">
+                        <span>พลังงานรวมที่จัดได้</span>
+                        <span id="compEnergyPct" class="font-bold text-brand-700">0%</span>
+                    </div>
+                    <div class="flex items-baseline justify-between">
+                        <span id="actualEnergyDisplay" class="font-display text-xl font-bold text-slate-900">0</span>
+                        <span class="text-xs text-slate-500">/ <span id="compTargetEnergy">1,850</span> kcal</span>
+                    </div>
+                    <div class="w-full bg-slate-100 h-2 rounded-full mt-2 overflow-hidden">
+                        <div id="barEnergy" class="h-full bg-brand-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+                    </div>
+                    <div id="diffEnergyText" class="text-[11px] text-slate-500 mt-1.5">ต่างจากเป้าหมาย: -1,850 kcal</div>
+                </div>
+
+                <!-- คาร์โบไฮเดรต -->
+                <div class="bg-white p-3.5 rounded-xl border border-slate-200/70">
+                    <div class="flex items-center justify-between text-xs font-semibold text-amber-800 mb-1">
+                        <span>คาร์โบไฮเดรต (<span id="actualCarbPct">0</span>%)</span>
+                        <span id="compCarbRatio" class="font-bold">0%</span>
+                    </div>
+                    <div class="flex items-baseline justify-between">
+                        <span id="actualCarbDisplay" class="font-display text-xl font-bold text-slate-900">0</span>
+                        <span class="text-xs text-slate-500">/ <span id="compTargetCarb">236</span> g</span>
+                    </div>
+                    <div class="w-full bg-slate-100 h-2 rounded-full mt-2 overflow-hidden">
+                        <div id="barCarb" class="h-full bg-amber-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+                    </div>
+                    <div class="text-[11px] text-slate-500 mt-1.5">นับคาร์บรวม: <span id="totalCarbsCount" class="font-bold text-amber-700">0.0</span> คาร์บ</div>
+                </div>
+
+                <!-- โปรตีน -->
+                <div class="bg-white p-3.5 rounded-xl border border-slate-200/70">
+                    <div class="flex items-center justify-between text-xs font-semibold text-rose-800 mb-1">
+                        <span>โปรตีน (<span id="actualProPct">0</span>%)</span>
+                        <span id="compProRatio" class="font-bold">0%</span>
+                    </div>
+                    <div class="flex items-baseline justify-between">
+                        <span id="actualProDisplay" class="font-display text-xl font-bold text-slate-900">0</span>
+                        <span class="text-xs text-slate-500">/ <span id="compTargetPro">88</span> g</span>
+                    </div>
+                    <div class="w-full bg-slate-100 h-2 rounded-full mt-2 overflow-hidden">
+                        <div id="barPro" class="h-full bg-rose-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+                    </div>
+                    <div class="text-[11px] text-slate-500 mt-1.5">เนื้อสัตว์รวม: <span id="totalMeatServings" class="font-bold text-rose-700">0</span> ส่วน (<span id="totalMeatKcal">0</span> kcal)</div>
+                </div>
+
+                <!-- ไขมัน -->
+                <div class="bg-white p-3.5 rounded-xl border border-slate-200/70">
+                    <div class="flex items-center justify-between text-xs font-semibold text-sky-800 mb-1">
+                        <span>ไขมัน (<span id="actualFatPct">0</span>%)</span>
+                        <span id="compFatRatio" class="font-bold">0%</span>
+                    </div>
+                    <div class="flex items-baseline justify-between">
+                        <span id="actualFatDisplay" class="font-display text-xl font-bold text-slate-900">0</span>
+                        <span class="text-xs text-slate-500">/ <span id="compTargetFat">62</span> g</span>
+                    </div>
+                    <div class="w-full bg-slate-100 h-2 rounded-full mt-2 overflow-hidden">
+                        <div id="barFat" class="h-full bg-sky-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+                    </div>
+                    <div id="diffFatText" class="text-[11px] text-slate-500 mt-1.5">ต่างจากเป้าหมาย: -62 g</div>
+                </div>
+            </div>
+
+            <!-- ตารางกรอกจำนวนส่วนรายมื้อ (เลื่อนซ้าย-ขวาได้บนมือถือ พร้อมล็อกคอลัมน์ชื่อหมวดอาหาร) -->
+            <div class="overflow-x-auto rounded-xl border border-slate-200">
+                <table class="w-full text-sm text-left border-collapse min-w-[820px]">
+                    <thead>
+                        <tr class="bg-slate-100/90 text-slate-700 border-b border-slate-200 text-xs uppercase">
+                            <th class="py-3 px-3.5 font-bold table-sticky-col bg-slate-100 min-w-[185px]">หมวดอาหารแลกเปลี่ยน</th>
+                            <th class="py-3 px-2 text-center font-semibold text-slate-500">ต่อ 1 ส่วน<br><span class="text-[10px] font-normal">(C / P / F / kcal)</span></th>
+                            <th class="py-3 px-2 text-center font-bold text-slate-800 w-24">มื้อเช้า</th>
+                            <th class="py-3 px-2 text-center font-bold text-slate-800 w-24">ว่างเช้า</th>
+                            <th class="py-3 px-2 text-center font-bold text-slate-800 w-24">มื้อกลางวัน</th>
+                            <th class="py-3 px-2 text-center font-bold text-slate-800 w-24">ว่างบ่าย</th>
+                            <th class="py-3 px-2 text-center font-bold text-slate-800 w-24">มื้อเย็น</th>
+                            <th class="py-3 px-2.5 text-center font-bold text-brand-800 bg-brand-50/70">รวมส่วน</th>
+                            <th class="py-3 px-2.5 text-right font-bold text-slate-800">รวม kcal</th>
+                        </tr>
+                    </thead>
+                    <tbody id="exchangeTableBody" class="divide-y divide-slate-100">
+                        <!-- แถวหมวดอาหารทั้ง 14 รายการสร้างจาก JavaScript -->
+                    </tbody>
+                    <tfoot class="bg-slate-50 border-t-2 border-slate-200 font-semibold text-xs sm:text-sm">
+                        <!-- สรุปพลังงานรายมื้อ -->
+                        <tr>
+                            <td colspan="2" class="py-2.5 px-3.5 text-right text-slate-700 font-bold">รวมพลังงานรายมื้อ (kcal)</td>
+                            <td id="mealKcal0" class="py-2.5 px-2 text-center font-bold text-slate-900">0</td>
+                            <td id="mealKcal1" class="py-2.5 px-2 text-center font-bold text-slate-900">0</td>
+                            <td id="mealKcal2" class="py-2.5 px-2 text-center font-bold text-slate-900">0</td>
+                            <td id="mealKcal3" class="py-2.5 px-2 text-center font-bold text-slate-900">0</td>
+                            <td id="mealKcal4" class="py-2.5 px-2 text-center font-bold text-slate-900">0</td>
+                            <td class="py-2.5 px-2.5 text-center bg-brand-50/70 text-brand-800">-</td>
+                            <td id="grandTotalKcal" class="py-2.5 px-2.5 text-right font-display font-extrabold text-brand-700 text-base">0</td>
+                        </tr>
+                        <!-- สรุปนับคาร์บรายมื้อ -->
+                        <tr class="bg-amber-50/60 text-amber-950 border-t border-amber-200/70">
+                            <td colspan="2" class="py-2.5 px-3.5 text-right font-bold text-amber-900">นับคาร์บรายมื้อ (คาร์บ)</td>
+                            <td id="mealCarb0" class="py-2.5 px-2 text-center font-bold">0.0</td>
+                            <td id="mealCarb1" class="py-2.5 px-2 text-center font-bold">0.0</td>
+                            <td id="mealCarb2" class="py-2.5 px-2 text-center font-bold">0.0</td>
+                            <td id="mealCarb3" class="py-2.5 px-2 text-center font-bold">0.0</td>
+                            <td id="mealCarb4" class="py-2.5 px-2 text-center font-bold">0.0</td>
+                            <td id="grandTotalCarbs" class="py-2.5 px-2.5 text-center font-extrabold text-amber-800 bg-amber-100/70">0.0</td>
+                            <td class="py-2.5 px-2.5 text-right text-[11px] font-normal text-amber-800">คาร์บ/วัน</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </section>
+
+        <!-- ส่วนท้าย (Footer) -->
+        <footer class="text-center text-xs text-slate-500 py-4 space-y-1">
+            <p>หมายเหตุ: ผลลัพธ์จากเครื่องมือนี้ใช้เพื่อการประเมินและวางแผนโภชนาการเบื้องต้นเท่านั้น</p>
+            <p>สำหรับผู้ที่มีโรคประจำตัวซับซ้อน ควรปรึกษาแพทย์หรือนักกำหนดอาหารวิชาชีพเพิ่มเติม</p>
+        </footer>
+
+    </main>
+
+    <script>
+        /**
+         * ============================================================================
+         * ส่วนที่ 1: โครงสร้างการตั้งค่ากลุ่มเป้าหมาย (MODULAR POPULATION CONFIGS)
+         * ============================================================================
+         * วิธีการเพิ่มกลุ่มใหม่ในอนาคต (เช่น หญิงตั้งครรภ์, เบาหวาน, โรคไต):
+         * 1. คัดลอกบล็อกออบเจกต์ใน `POPULATION_CONFIGS` ด้านล่างนี้และตั้งชื่อ key ใหม่ (เช่น 'diabetes', 'ckd', 'pregnant')
+         * 2. กำหนดค่า `defaultAge`, `activityOptions`, `showStressFactor`, `showQuickFactor`
+         * 3. กำหนด `defaultMacro` (เช่น โรคไตอาจปรับโปรตีนลดลง, เบาหวานอาจคุมคาร์โบไฮเดรต)
+         * 4. เขียนคำแนะนำหรือข้อจำกัดเฉพาะโรคลงใน `noticeHtml` ระบบจะแสดงผลให้อัตโนมัติเมื่อผู้ใช้กดเลือกแท็บ
+         */
+        const POPULATION_CONFIGS = {
+            general: {
+                id: 'general',
+                title: 'บุคคลทั่วไป',
+                subtitle: 'วัยผู้ใหญ่ (18–59 ปี)',
+                icon: '🧑',
+                isUpcoming: false,
+                defaultAge: 35,
+                showStressFactor: false,
+                showQuickFactor: true,
+                defaultMacro: { carb: 51, pro: 19, fat: 30 },
+                noticeStyle: 'bg-brand-50/80 border-brand-200 text-brand-900',
+                noticeHtml: `
+                    <div class="flex items-start gap-2.5">
+                        <span class="text-base">💡</span>
+                        <div>
+                            <span class="font-bold">โหมดบุคคลทั่วไป:</span> คำนวณพลังงานด้วยสูตรมาตรฐานสากล 3 รูปแบบ (Harris-Benedict, Mifflin-St Jeor และสูตรน้ำหนักตัว × Factor) พร้อมปรับพลังงานอัตโนมัติตามเกณฑ์ BMI มาตรฐานเอเชีย
+                        </div>
+                    </div>
+                `,
+                activityOptions: [
+                    { label: 'ไม่ออกกำลังกาย / นั่งทำงานเป็นส่วนใหญ่ (× 1.2)', value: 1.2, level: 'low' },
+                    { label: 'ออกกำลังกายเบา ๆ 1–3 วัน/สัปดาห์ (× 1.375)', value: 1.375, level: 'low' },
+                    { label: 'ออกกำลังกายปานกลาง 3–5 วัน/สัปดาห์ (× 1.55)', value: 1.55, level: 'mod' },
+                    { label: 'ออกกำลังกายหนัก 6–7 วัน/สัปดาห์ (× 1.725)', value: 1.725, level: 'high' },
+                    { label: 'ออกกำลังกายหนักมาก / ใช้แรงงานทุกวัน (× 1.9)', value: 1.9, level: 'high' }
+                ],
+                quickFactorOptions: [
+                    { label: 'น้ำหนักปกติ / กิจกรรมน้อย (30 kcal/กก.)', value: 30, key: 'normal_low' },
+                    { label: 'น้ำหนักปกติ / กิจกรรมปานกลาง (35 kcal/กก.)', value: 35, key: 'normal_mod' },
+                    { label: 'น้ำหนักปกติ / กิจกรรมมาก (40 kcal/กก.)', value: 40, key: 'normal_high' },
+                    { label: 'น้ำหนักน้อย (ผอม) / กิจกรรมน้อย (30 kcal/กก.)', value: 30, key: 'under_low' },
+                    { label: 'น้ำหนักน้อย (ผอม) / กิจกรรมปานกลาง (40 kcal/กก.)', value: 40, key: 'under_mod' },
+                    { label: 'น้ำหนักน้อย (ผอม) / กิจกรรมมาก (45 kcal/กก.)', value: 45, key: 'under_high' },
+                    { label: 'น้ำหนักเกิน (อ้วน) / กิจกรรมน้อย (25 kcal/กก.)', value: 25, key: 'over_low' },
+                    { label: 'น้ำหนักเกิน (อ้วน) / กิจกรรมปานกลาง (30 kcal/กก.)', value: 30, key: 'over_mod' },
+                    { label: 'น้ำหนักเกิน (อ้วน) / กิจกรรมมาก (35 kcal/กก.)', value: 35, key: 'over_high' }
+                ]
+            },
+
+            elderly: {
+                id: 'elderly',
+                title: 'ผู้สูงอายุ (60 ปีขึ้นไป)',
+                subtitle: 'รองรับระดับการเคลื่อนไหว & ภาวะเจ็บป่วย',
+                icon: '👴',
+                isUpcoming: false,
+                defaultAge: 68,
+                showStressFactor: true,
+                showQuickFactor: false,
+                defaultMacro: { carb: 51, pro: 19, fat: 30 },
+                noticeStyle: 'bg-indigo-50/80 border-indigo-200 text-indigo-950',
+                noticeHtml: `
+                    <div class="flex items-start gap-2.5">
+                        <span class="text-base">🩺</span>
+                        <div>
+                            <span class="font-bold">โหมดผู้สูงอายุ (60 ปีขึ้นไป):</span> ปรับตัวคูณกิจกรรมให้เหมาะกับการเคลื่อนไหวในผู้สูงอายุ และเพิ่มตัวคูณ <b>Stress Factor</b> สำหรับผู้สูงอายุที่มีภาวะเจ็บป่วย ติดเชื้อ หรือพักฟื้นหลังผ่าตัด (ควรดูแลปริมาณโปรตีนให้เพียงพอเพื่อป้องกันภาวะมวลกล้ามเนื้อน้อย)
+                        </div>
+                    </div>
+                `,
+                activityOptions: [
+                    { label: 'นอนติดเตียง (× 1.2)', value: 1.2 },
+                    { label: 'นั่งรถเข็น / เคลื่อนไหวน้อย (× 1.3)', value: 1.3 },
+                    { label: 'เดินได้ปกติ / ทำกิจวัตรประจำวันได้เอง (× 1.4)', value: 1.4 },
+                    { label: 'ออกกำลังกายสม่ำเสมอ (× 1.5)', value: 1.5 }
+                ],
+                stressOptions: [
+                    { label: 'ปกติ / ไม่มีความเครียดจากการเจ็บป่วย (× 1.0)', value: 1.0 },
+                    { label: 'ติดเชื้อเล็กน้อย / หลังผ่าตัดทั่วไป (× 1.2)', value: 1.2 },
+                    { label: 'แผลกดทับระดับ 3–4 / ติดเชื้อปานกลาง (× 1.3)', value: 1.3 },
+                    { label: 'Sepsis / การติดเชื้อในกระแสเลือดรุนแรง (× 1.5)', value: 1.5 },
+                    { label: 'Major trauma / บาดเจ็บหลายตำแหน่ง (× 1.6)', value: 1.6 },
+                    { label: 'แผลไหม้รุนแรง > 40% TBSA (× 2.0)', value: 2.0 }
+                ]
+            },
+
+            upcoming: {
+                id: 'upcoming',
+                title: 'กลุ่มเฉพาะ / โรคประจำตัว',
+                subtitle: 'แม่และเด็ก • เบาหวาน • ความดัน • ไต (โครงสร้างพร้อมขยาย)',
+                icon: '➕',
+                isUpcoming: true,
+                defaultAge: 30,
+                showStressFactor: false,
+                showQuickFactor: true,
+                defaultMacro: { carb: 50, pro: 20, fat: 30 },
+                noticeStyle: 'bg-amber-50 border-amber-200 text-amber-950',
+                noticeHtml: `
+                    <div class="space-y-1.5">
+                        <div class="font-bold flex items-center gap-1.5">
+                            <span>🚀 โครงสร้างระบบพร้อมรองรับการอัปเดตกลุ่มเฉพาะในเวอร์ชันถัดไป:</span>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs text-amber-900 pt-1">
+                            <div>• <b>หญิงตั้งครรภ์ / ให้นมบุตร:</b> เพิ่มช่องเลือกไตรมาส (+300 / +500 kcal)</div>
+                            <div>• <b>เด็กและวัยรุ่น:</b> สูตรคำนวณพลังงานและโปรตีนแยกตามช่วงวัย</div>
+                            <div>• <b>ผู้ป่วยเบาหวาน (DM):</b> เน้นคุมสัดส่วนคาร์โบไฮเดรตและกระจายคาร์บรายมื้อ</div>
+                            <div>• <b>ผู้ป่วยโรคไต (CKD) / ความดัน:</b> จำกัดโปรตีน (0.6–0.8 g/kg) โซเดียม โพแทสเซียม</div>
+                        </div>
+                    </div>
+                `,
+                activityOptions: [
+                    { label: 'ไม่ออกกำลังกาย / นั่งทำงานเป็นส่วนใหญ่ (× 1.2)', value: 1.2, level: 'low' },
+                    { label: 'ออกกำลังกายเบา ๆ 1–3 วัน/สัปดาห์ (× 1.375)', value: 1.375, level: 'low' },
+                    { label: 'ออกกำลังกายปานกลาง 3–5 วัน/สัปดาห์ (× 1.55)', value: 1.55, level: 'mod' }
+                ],
+                quickFactorOptions: [
+                    { label: 'น้ำหนักปกติ / กิจกรรมน้อย (30 kcal/กก.)', value: 30, key: 'normal_low' },
+                    { label: 'น้ำหนักปกติ / กิจกรรมปานกลาง (35 kcal/กก.)', value: 35, key: 'normal_mod' }
+                ]
+            }
+        };
+
+        /**
+         * ============================================================================
+         * ส่วนที่ 2: ข้อมูลหมวดอาหารแลกเปลี่ยนทั้ง 14 หมวด (จากไฟล์ Excel ต้นฉบับ)
+         * ============================================================================
+         */
+        const FOOD_EXCHANGES = [
+            { id: 'rice', name: '1. ข้าว-แป้ง', carb: 18, pro: 2, fat: 0, kcal: 80, carbUnit: 1, isMeat: false, badgeColor: 'bg-amber-100 text-amber-800' },
+            { id: 'meat_high', name: '2. เนื้อสัตว์ไขมันสูง (100)', carb: 0, pro: 7, fat: 8, kcal: 100, carbUnit: 0, isMeat: true, badgeColor: 'bg-rose-100 text-rose-800' },
+            { id: 'meat_med', name: '3. เนื้อสัตว์ไขมันปานกลาง (75)', carb: 0, pro: 7, fat: 5, kcal: 75, carbUnit: 0, isMeat: true, badgeColor: 'bg-rose-100 text-rose-800' },
+            { id: 'meat_low', name: '4. เนื้อสัตว์ไขมันต่ำ (55)', carb: 0, pro: 7, fat: 3, kcal: 55, carbUnit: 0, isMeat: true, badgeColor: 'bg-rose-100 text-rose-800' },
+            { id: 'meat_vlow', name: '5. เนื้อสัตว์ไขมันต่ำมาก (35)', carb: 0, pro: 7, fat: 0, kcal: 35, carbUnit: 0, isMeat: true, badgeColor: 'bg-rose-100 text-rose-800' },
+            { id: 'fat', name: '6. ไขมัน', carb: 0, pro: 0, fat: 5, kcal: 45, carbUnit: 0, isMeat: false, badgeColor: 'bg-sky-100 text-sky-800' },
+            { id: 'veg_a', name: '7. ผัก ก (พลังงานน้อยมาก)', carb: 0, pro: 0, fat: 0, kcal: 0, carbUnit: 0, isMeat: false, badgeColor: 'bg-emerald-100 text-emerald-800' },
+            { id: 'veg_b', name: '8. ผัก ข', carb: 5, pro: 2, fat: 0, kcal: 25, carbUnit: 1/3, isMeat: false, badgeColor: 'bg-emerald-100 text-emerald-800' },
+            { id: 'fruit', name: '9. ผลไม้', carb: 15, pro: 0, fat: 0, kcal: 60, carbUnit: 1, isMeat: false, badgeColor: 'bg-orange-100 text-orange-800' },
+            { id: 'milk_whole', name: '10. นมเต็มส่วน', carb: 12, pro: 8, fat: 8, kcal: 150, carbUnit: 1, isMeat: false, badgeColor: 'bg-indigo-100 text-indigo-800' },
+            { id: 'milk_low', name: '11. นมพร่องมันเนย', carb: 12, pro: 8, fat: 5, kcal: 120, carbUnit: 1, isMeat: false, badgeColor: 'bg-indigo-100 text-indigo-800' },
+            { id: 'milk_skim', name: '12. นมขาดมันเนย', carb: 12, pro: 8, fat: 0, kcal: 90, carbUnit: 1, isMeat: false, badgeColor: 'bg-indigo-100 text-indigo-800' },
+            { id: 'sugar', name: '13. น้ำตาล', carb: 5, pro: 0, fat: 0, kcal: 20, carbUnit: 1/3, isMeat: false, badgeColor: 'bg-pink-100 text-pink-800' },
+            { id: 'beans', name: '14. ถั่วเมล็ดแห้ง', carb: 18, pro: 9, fat: 3, kcal: 135, carbUnit: 1, isMeat: false, badgeColor: 'bg-yellow-100 text-yellow-800' }
+        ];
+
+        // ตัวอย่างการจัดมื้อเริ่มต้น (อ้างอิงแนวทางจากไฟล์ Excel เพื่อกดดูตัวอย่างได้ทันที)
+        const SAMPLE_MEAL_SERVINGS = {
+            rice:       [3, 0, 3, 0, 2],
+            meat_high:  [0, 0, 0, 0, 0],
+            meat_med:   [2, 0, 2, 0, 2],
+            meat_low:   [1, 0, 1, 0, 1],
+            meat_vlow:  [0, 0, 0, 0, 0],
+            fat:        [2, 0, 2, 0, 1],
+            veg_a:      [1, 0, 1, 0, 1],
+            veg_b:      [1, 0, 1, 0, 1],
+            fruit:      [1, 1, 1, 0, 1],
+            milk_whole: [0, 0, 0, 0, 0],
+            milk_low:   [1, 0, 0, 1, 0],
+            milk_skim:  [0, 0, 0, 0, 0],
+            sugar:      [1, 0, 1, 0, 0],
+            beans:      [0, 0, 0, 0, 0]
+        };
+
+        /**
+         * ============================================================================
+         * ส่วนที่ 3: สถานะของแอปพลิเคชัน (APPLICATION STATE)
+         * ============================================================================
+         */
+        let state = {
+            activeGroup: 'general',
+            gender: 'male',
+            age: 35,
+            weight: 65,
+            height: 165,
+            activityFactor: 1.375,
+            stressFactor: 1.0,
+            quickFactor: 30,
+            goalAdjust: 0,
+            selectedFormula: 'harris', // 'harris' | 'mifflin' | 'quick'
+            macroPct: { carb: 51, pro: 19, fat: 30 },
+            // เก็บจำนวนส่วนอาหารแต่ละหมวด [เช้า, ว่างเช้า, กลางวัน, ว่างบ่าย, เย็น]
+            meals: {}
+        };
+
+        // เริ่มต้นค่าตารางอาหารเป็น 0 ทุกช่อง
+        function initEmptyMeals() {
+            FOOD_EXCHANGES.forEach(item => {
+                state.meals[item.id] = [0, 0, 0, 0, 0];
+            });
+        }
+
+        /**
+         * ============================================================================
+         * ส่วนที่ 4: ฟังก์ชันคำนวณหลัก (BMI, พลังงาน, สารอาหาร, อาหารแลกเปลี่ยน)
+         * ============================================================================
+         */
+        function calculateBMI(weight, heightCm) {
+            if (!weight || !heightCm || heightCm <= 0) return 0;
+            const hMeter = heightCm / 100;
+            return weight / (hMeter * hMeter);
+        }
+
+        // เกณฑ์ประเมิน BMI มาตรฐานเอเชีย / กรมอนามัย
+        function getBMICategory(bmi) {
+            if (bmi < 18.5) {
+                return {
+                    label: 'ผอม / น้ำหนักต่ำกว่าเกณฑ์',
+                    badgeClass: 'bg-sky-50 text-sky-700 border-sky-200',
+                    suggestedAdjust: 300,
+                    bmiGroup: 'under'
+                };
+            } else if (bmi < 23.0) {
+                return {
+                    label: 'สมส่วน (ปกติ)',
+                    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+                    suggestedAdjust: 0,
+                    bmiGroup: 'normal'
+                };
+            } else if (bmi < 25.0) {
+                return {
+                    label: 'น้ำหนักเกิน (ท้วม)',
+                    badgeClass: 'bg-amber-50 text-amber-700 border-amber-200',
+                    suggestedAdjust: -300,
+                    bmiGroup: 'over'
+                };
+            } else if (bmi < 30.0) {
+                return {
+                    label: 'อ้วนระดับ 1',
+                    badgeClass: 'bg-orange-50 text-orange-700 border-orange-200',
+                    suggestedAdjust: -300,
+                    bmiGroup: 'over'
+                };
+            } else {
+                return {
+                    label: 'อ้วนระดับ 2 (อ้วนมาก)',
+                    badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
+                    suggestedAdjust: -500,
+                    bmiGroup: 'over'
+                };
+            }
+        }
+
+        // คำนวณพลังงานทุกสูตร
+        function calculateEnergies() {
+            const { gender, age, weight, height, activityFactor, stressFactor, quickFactor, goalAdjust, activeGroup } = state;
+            const config = POPULATION_CONFIGS[activeGroup];
+            const effectiveStress = config.showStressFactor ? stressFactor : 1.0;
+
+            // 1. Harris-Benedict Equation (แก้ไขให้รองรับทั้งชายและหญิงอย่างถูกต้อง)
+            let bmrHarris = 0;
+            if (gender === 'male') {
+                bmrHarris = 66.5 + (13.75 * weight) + (5.003 * height) - (6.755 * age);
+            } else {
+                bmrHarris = 665.1 + (9.563 * weight) + (1.85 * height) - (4.676 * age);
+            }
+            const tdeeHarris = (bmrHarris * activityFactor * effectiveStress) + goalAdjust;
+
+            // 2. Mifflin-St Jeor Equation
+            let bmrMifflin = 0;
+            if (gender === 'male') {
+                bmrMifflin = (10 * weight) + (6.25 * height) - (5 * age) + 5;
+            } else {
+                bmrMifflin = (10 * weight) + (6.25 * height) - (5 * age) - 161;
+            }
+            const tdeeMifflin = (bmrMifflin * activityFactor * effectiveStress) + goalAdjust;
+
+            // 3. สูตรน้ำหนักตัว x Factor (Quick Method)
+            const tdeeQuick = (weight * quickFactor) + goalAdjust;
+
+            return {
+                harris: {
+                    id: 'harris',
+                    name: 'Harris-Benedict',
+                    bmr: Math.max(0, bmrHarris),
+                    tdee: Math.max(0, tdeeHarris),
+                    desc: config.showStressFactor
+                        ? `BMR × ${activityFactor} × ${effectiveStress} ${goalAdjust !== 0 ? (goalAdjust > 0 ? `+ ${goalAdjust}` : `- ${Math.abs(goalAdjust)}`) : ''}`
+                        : `BMR × ${activityFactor} ${goalAdjust !== 0 ? (goalAdjust > 0 ? `+ ${goalAdjust}` : `- ${Math.abs(goalAdjust)}`) : ''}`
+                },
+                mifflin: {
+                    id: 'mifflin',
+                    name: 'Mifflin-St Jeor',
+                    bmr: Math.max(0, bmrMifflin),
+                    tdee: Math.max(0, tdeeMifflin),
+                    desc: config.showStressFactor
+                        ? `BMR × ${activityFactor} × ${effectiveStress} ${goalAdjust !== 0 ? (goalAdjust > 0 ? `+ ${goalAdjust}` : `- ${Math.abs(goalAdjust)}`) : ''}`
+                        : `BMR × ${activityFactor} ${goalAdjust !== 0 ? (goalAdjust > 0 ? `+ ${goalAdjust}` : `- ${Math.abs(goalAdjust)}`) : ''}`
+                },
+                quick: {
+                    id: 'quick',
+                    name: 'น้ำหนักตัว × Factor',
+                    bmr: null,
+                    tdee: Math.max(0, tdeeQuick),
+                    desc: `${weight} กก. × ${quickFactor} ${goalAdjust !== 0 ? (goalAdjust > 0 ? `+ ${goalAdjust}` : `- ${Math.abs(goalAdjust)}`) : ''}`
+                }
+            };
+        }
+
+        /**
+         * ============================================================================
+         * ส่วนที่ 5: การเรนเดอร์และอัปเดตหน้าจอ (UI RENDERING & UPDATES)
+         * ============================================================================
+         */
+        function renderGroupTabs() {
+            const container = document.getElementById('groupTabsContainer');
+            container.innerHTML = Object.values(POPULATION_CONFIGS).map(cfg => {
+                const isActive = state.activeGroup === cfg.id;
+                return `
+                    <button type="button" onclick="selectGroup('${cfg.id}')"
+                        class="text-left p-3 rounded-xl border transition-all flex items-center gap-3 ${
+                            isActive
+                                ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
+                                : 'bg-slate-50/70 hover:bg-slate-100 text-slate-700 border-slate-200/80'
+                        }">
+                        <span class="text-xl shrink-0">${cfg.icon}</span>
+                        <div class="min-w-0">
+                            <div class="font-display font-bold text-sm truncate flex items-center gap-1.5">
+                                ${cfg.title}
+                                ${cfg.isUpcoming ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-400/20 ${isActive ? 'text-amber-100' : 'text-amber-700'} font-semibold">ขยายได้</span>` : ''}
+                            </div>
+                            <div class="text-xs truncate ${isActive ? 'text-brand-100' : 'text-slate-500'}">${cfg.subtitle}</div>
+                        </div>
+                    </button>
+                `;
+            }).join('');
+
+            const activeCfg = POPULATION_CONFIGS[state.activeGroup];
+            const noticeBox = document.getElementById('groupNoticeBox');
+            noticeBox.className = `mt-3 rounded-xl p-3.5 text-sm border transition-all duration-200 ${activeCfg.noticeStyle}`;
+            noticeBox.innerHTML = activeCfg.noticeHtml;
+        }
+
+        function populateGroupSelects() {
+            const cfg = POPULATION_CONFIGS[state.activeGroup];
+
+            // เติมตัวเลือก Activity Factor
+            const selectAct = document.getElementById('selectActivity');
+            selectAct.innerHTML = cfg.activityOptions.map(opt =>
+                `<option value="${opt.value}">${opt.label}</option>`
+            ).join('');
+            // เลือกค่าเริ่มต้นที่เหมาะสม
+            const defaultAct = cfg.activityOptions[1] ? cfg.activityOptions[1].value : cfg.activityOptions[0].value;
+            state.activityFactor = defaultAct;
+            selectAct.value = defaultAct;
+
+            // แสดง/ซ่อน Stress Factor
+            const stressWrapper = document.getElementById('stressFactorWrapper');
+            if (cfg.showStressFactor && cfg.stressOptions) {
+                stressWrapper.classList.remove('hidden');
+                const selectStress = document.getElementById('selectStress');
+                selectStress.innerHTML = cfg.stressOptions.map(opt =>
+                    `<option value="${opt.value}">${opt.label}</option>`
+                ).join('');
+                state.stressFactor = 1.0;
+                selectStress.value = 1.0;
+            } else {
+                stressWrapper.classList.add('hidden');
+                state.stressFactor = 1.0;
+            }
+
+            // แสดง/ซ่อน Quick Factor
+            const quickWrapper = document.getElementById('quickFactorWrapper');
+            if (cfg.showQuickFactor && cfg.quickFactorOptions) {
+                quickWrapper.classList.remove('hidden');
+                const selectQuick = document.getElementById('selectQuickFactor');
+                selectQuick.innerHTML = cfg.quickFactorOptions.map(opt =>
+                    `<option value="${opt.value}" data-key="${opt.key}">${opt.label}</option>`
+                ).join('');
+            } else {
+                quickWrapper.classList.add('hidden');
+                if (state.selectedFormula === 'quick') {
+                    state.selectedFormula = 'harris';
+                }
+            }
+        }
+
+        function buildExchangeTable() {
+            const tbody = document.getElementById('exchangeTableBody');
+            const mealNames = ['มื้อเช้า', 'ว่างเช้า', 'มื้อกลางวัน', 'ว่างบ่าย', 'มื้อเย็น'];
+
+            tbody.innerHTML = FOOD_EXCHANGES.map(item => {
+                const mealCells = [0, 1, 2, 3, 4].map(mIdx => `
+                    <td class="py-2 px-1.5 text-center">
+                        <div class="inline-flex items-center border border-slate-300 rounded-lg bg-white overflow-hidden shadow-2xs focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20">
+                            <button type="button" onclick="stepMealServing('${item.id}', ${mIdx}, -0.5)" aria-label="ลด ${item.name} ${mealNames[mIdx]}"
+                                class="w-6 h-7 flex items-center justify-center text-slate-500 hover:bg-slate-100 hover:text-slate-800 font-bold text-sm select-none">−</button>
+                            <input type="number" step="0.5" min="0" max="50"
+                                id="meal_${item.id}_${mIdx}"
+                                value="${state.meals[item.id][mIdx]}"
+                                oninput="updateMealServing('${item.id}', ${mIdx}, this.value)"
+                                class="w-10 h-7 text-center text-xs sm:text-sm font-bold text-slate-900 outline-none bg-transparent">
+                            <button type="button" onclick="stepMealServing('${item.id}', ${mIdx}, 0.5)" aria-label="เพิ่ม ${item.name} ${mealNames[mIdx]}"
+                                class="w-6 h-7 flex items-center justify-center text-slate-500 hover:bg-slate-100 hover:text-slate-800 font-bold text-sm select-none">+</button>
+                        </div>
+                    </td>
+                `).join('');
+
+                return `
+                    <tr class="hover:bg-slate-50/90 transition-colors">
+                        <td class="py-2.5 px-3.5 font-semibold text-slate-800 table-sticky-col bg-white border-r border-slate-100">
+                            <div class="flex items-center gap-2">
+                                <span class="w-2 h-2 rounded-full shrink-0 ${item.badgeColor.split(' ')[0]}"></span>
+                                <span class="text-xs sm:text-sm">${item.name}</span>
+                            </div>
+                        </td>
+                        <td class="py-2 px-2 text-center text-[11px] text-slate-500 whitespace-nowrap">
+                            ${item.carb} / ${item.pro} / ${item.fat} / <span class="font-semibold text-slate-700">${item.kcal}</span>
+                        </td>
+                        ${mealCells}
+                        <td id="rowServings_${item.id}" class="py-2.5 px-2.5 text-center font-bold text-brand-700 bg-brand-50/40">0</td>
+                        <td id="rowKcal_${item.id}" class="py-2.5 px-2.5 text-right font-semibold text-slate-800">0</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function updateAllCalculations() {
+            // 1. อัปเดตปุ่มเพศ
+            document.querySelectorAll('.gender-btn').forEach(btn => {
+                const isSelected = btn.dataset.gender === state.gender;
+                btn.className = `gender-btn py-2.5 px-4 rounded-xl border text-sm font-semibold flex items-center justify-center gap-2 transition-all ${
+                    isSelected
+                        ? 'bg-brand-50 border-brand-500 text-brand-800 ring-2 ring-brand-500/20'
+                        : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50'
+                }`;
+            });
+
+            // 2. คำนวณ BMI และปรับค่าแนะนำอัตโนมัติ (ถ้าติ๊กถูกไว้)
+            const bmi = calculateBMI(state.weight, state.height);
+            const bmiInfo = getBMICategory(bmi);
+            document.getElementById('bmiValue').textContent = bmi > 0 ? bmi.toFixed(2) : '-';
+            const bmiBadge = document.getElementById('bmiBadge');
+            bmiBadge.textContent = bmiInfo.label;
+            bmiBadge.className = `px-3 py-1.5 rounded-xl text-xs font-bold border ${bmiInfo.badgeClass}`;
+
+            if (document.getElementById('autoGoalAdjust').checked) {
+                state.goalAdjust = bmiInfo.suggestedAdjust;
+                document.getElementById('selectGoalAdjust').value = state.goalAdjust;
+            }
+
+            const cfg = POPULATION_CONFIGS[state.activeGroup];
+            if (cfg.showQuickFactor && document.getElementById('autoQuickFactor').checked) {
+                const actObj = cfg.activityOptions.find(a => a.value === state.activityFactor);
+                const actLevel = actObj ? actObj.level : 'low';
+                const targetKey = `${bmiInfo.bmiGroup}_${actLevel}`;
+                const selectQuick = document.getElementById('selectQuickFactor');
+                const matchedOpt = Array.from(selectQuick.options).find(o => o.dataset.key === targetKey);
+                if (matchedOpt) {
+                    selectQuick.value = matchedOpt.value;
+                    state.quickFactor = Number(matchedOpt.value);
+                }
+            }
+
+            // 3. คำนวณพลังงานทั้ง 3 สูตรและสร้างการ์ดเลือกสูตร
+            const energies = calculateEnergies();
+            const availableFormulas = cfg.showQuickFactor
+                ? [energies.harris, energies.mifflin, energies.quick]
+                : [energies.harris, energies.mifflin];
+
+            const formulaContainer = document.getElementById('formulaCardsContainer');
+            formulaContainer.className = `grid grid-cols-1 ${availableFormulas.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-3.5`;
+
+            formulaContainer.innerHTML = availableFormulas.map(f => {
+                const isSelected = state.selectedFormula === f.id;
+                return `
+                    <button type="button" onclick="selectFormula('${f.id}')"
+                        class="text-left p-4 rounded-2xl border transition-all relative flex flex-col justify-between ${
+                            isSelected
+                                ? 'bg-brand-50/70 border-brand-500 ring-2 ring-brand-500/20 shadow-xs'
+                                : 'bg-white border-slate-200 hover:border-brand-300 hover:bg-slate-50/60'
+                        }">
+                        <div>
+                            <div class="flex items-center justify-between gap-2 mb-1">
+                                <span class="font-display font-bold text-sm ${isSelected ? 'text-brand-900' : 'text-slate-800'}">${f.name}</span>
+                                <span class="w-4 h-4 rounded-full border flex items-center justify-center ${isSelected ? 'border-brand-600 bg-brand-600' : 'border-slate-300'}">
+                                    ${isSelected ? '<span class="w-1.5 h-1.5 rounded-full bg-white"></span>' : ''}
+                                </span>
+                            </div>
+                            ${f.bmr !== null ? `<div class="text-xs text-slate-500">BMR: <span class="font-semibold text-slate-700">${Math.round(f.bmr).toLocaleString()}</span> kcal</div>` : `<div class="text-xs text-slate-500">สูตรประเมินรวดเร็ว</div>`}
+                        </div>
+                        <div class="mt-3 pt-2.5 border-t border-slate-200/70">
+                            <div class="flex items-baseline gap-1.5">
+                                <span class="font-display text-2xl font-extrabold ${isSelected ? 'text-brand-700' : 'text-slate-900'}">${Math.round(f.tdee).toLocaleString()}</span>
+                                <span class="text-xs font-medium text-slate-500">kcal</span>
+                            </div>
+                            <div class="text-[11px] text-slate-500 mt-0.5 truncate" title="${f.desc}">${f.desc}</div>
+                        </div>
+                    </button>
+                `;
+            }).join('');
+
+            // 4. คำนวณเป้าหมาย Macronutrients จากสูตรที่เลือก
+            const activeFormulaObj = energies[state.selectedFormula] || energies.harris;
+            const targetKcal = Math.round(activeFormulaObj.tdee);
+
+            document.getElementById('selectedFormulaLabel').textContent = activeFormulaObj.name;
+            document.getElementById('targetEnergyDisplay').textContent = targetKcal.toLocaleString();
+
+            const sumPct = state.macroPct.carb + state.macroPct.pro + state.macroPct.fat;
+            const sumBadge = document.getElementById('macroSumBadge');
+            sumBadge.textContent = `รวมสัดส่วน: ${sumPct}%`;
+            sumBadge.className = sumPct === 100
+                ? 'px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200'
+                : 'px-2.5 py-1 rounded-lg text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200';
+
+            const targetCarbKcal = targetKcal * (state.macroPct.carb / 100);
+            const targetProKcal = targetKcal * (state.macroPct.pro / 100);
+            const targetFatKcal = targetKcal * (state.macroPct.fat / 100);
+
+            const targetCarbG = targetCarbKcal / 4;
+            const targetProG = targetProKcal / 4;
+            const targetFatG = targetFatKcal / 9;
+
+            document.getElementById('targetCarbGrams').textContent = Math.round(targetCarbG);
+            document.getElementById('targetCarbKcal').textContent = `${Math.round(targetCarbKcal).toLocaleString()} kcal`;
+            document.getElementById('targetCarbExchanges').textContent = (targetCarbG / 15).toFixed(1);
+
+            document.getElementById('targetProGrams').textContent = Math.round(targetProG);
+            document.getElementById('targetProKcal').textContent = `${Math.round(targetProKcal).toLocaleString()} kcal`;
+            document.getElementById('targetProPerKg').textContent = state.weight > 0 ? (targetProG / state.weight).toFixed(2) : '0.00';
+
+            document.getElementById('targetFatGrams').textContent = Math.round(targetFatG);
+            document.getElementById('targetFatKcal').textContent = `${Math.round(targetFatKcal).toLocaleString()} kcal`;
+
+            // 5. คำนวณสรุปตารางอาหารแลกเปลี่ยนรายมื้อ
+            updateMealSummary(targetKcal, targetCarbG, targetProG, targetFatG);
+        }
+
+        function updateMealSummary(targetKcal, targetCarbG, targetProG, targetFatG) {
+            let totalCarbG = 0;
+            let totalProG = 0;
+            let totalFatG = 0;
+            let totalKcal = 0;
+            let totalCarbsCount = 0;
+            let totalMeatServings = 0;
+            let totalMeatKcal = 0;
+
+            const mealKcal = [0, 0, 0, 0, 0];
+            const mealCarbs = [0, 0, 0, 0, 0];
+
+            FOOD_EXCHANGES.forEach(item => {
+                const servingsArr = state.meals[item.id] || [0, 0, 0, 0, 0];
+                const rowServings = servingsArr.reduce((acc, v) => acc + v, 0);
+                const rowKcal = rowServings * item.kcal;
+
+                totalCarbG += rowServings * item.carb;
+                totalProG += rowServings * item.pro;
+                totalFatG += rowServings * item.fat;
+                totalKcal += rowKcal;
+                totalCarbsCount += rowServings * item.carbUnit;
+
+                if (item.isMeat) {
+                    totalMeatServings += rowServings;
+                    totalMeatKcal += rowKcal;
+                }
+
+                servingsArr.forEach((srv, mIdx) => {
+                    mealKcal[mIdx] += srv * item.kcal;
+                    mealCarbs[mIdx] += srv * item.carbUnit;
+                });
+
+                const rowSrvEl = document.getElementById(`rowServings_${item.id}`);
+                const rowKcalEl = document.getElementById(`rowKcal_${item.id}`);
+                if (rowSrvEl) rowSrvEl.textContent = Number.isInteger(rowServings) ? rowServings : rowServings.toFixed(1);
+                if (rowKcalEl) rowKcalEl.textContent = Math.round(rowKcal).toLocaleString();
+            });
+
+            // อัปเดตแถวสรุปท้ายตารางรายมื้อ
+            for (let i = 0; i < 5; i++) {
+                document.getElementById(`mealKcal${i}`).textContent = Math.round(mealKcal[i]).toLocaleString();
+                document.getElementById(`mealCarb${i}`).textContent = mealCarbs[i].toFixed(1);
+            }
+            document.getElementById('grandTotalKcal').textContent = Math.round(totalKcal).toLocaleString();
+            document.getElementById('grandTotalCarbs').textContent = totalCarbsCount.toFixed(1);
+
+            // อัปเดตการ์ดเปรียบเทียบ ที่จัดได้จริง vs เป้าหมาย
+            document.getElementById('actualEnergyDisplay').textContent = Math.round(totalKcal).toLocaleString();
+            document.getElementById('compTargetEnergy').textContent = targetKcal.toLocaleString();
+            const energyRatio = targetKcal > 0 ? Math.round((totalKcal / targetKcal) * 100) : 0;
+            document.getElementById('compEnergyPct').textContent = `${energyRatio}%`;
+            const barEnergy = document.getElementById('barEnergy');
+            barEnergy.style.width = `${Math.min(100, energyRatio)}%`;
+            barEnergy.className = `h-full rounded-full transition-all duration-300 ${
+                energyRatio >= 95 && energyRatio <= 105 ? 'bg-emerald-500' : energyRatio > 105 ? 'bg-rose-500' : 'bg-brand-500'
+            }`;
+            const diffEnergy = Math.round(totalKcal - targetKcal);
+            document.getElementById('diffEnergyText').textContent = `ต่างจากเป้าหมาย: ${diffEnergy > 0 ? '+' : ''}${diffEnergy.toLocaleString()} kcal`;
+
+            // สัดส่วน % จริงที่จัดได้
+            const actualCarbPct = totalKcal > 0 ? Math.round(((totalCarbG * 4) / totalKcal) * 100) : 0;
+            const actualProPct = totalKcal > 0 ? Math.round(((totalProG * 4) / totalKcal) * 100) : 0;
+            const actualFatPct = totalKcal > 0 ? Math.round(((totalFatG * 9) / totalKcal) * 100) : 0;
+
+            // Carb card
+            document.getElementById('actualCarbPct').textContent = actualCarbPct;
+            document.getElementById('actualCarbDisplay').textContent = Math.round(totalCarbG);
+            document.getElementById('compTargetCarb').textContent = Math.round(targetCarbG);
+            const carbRatio = targetCarbG > 0 ? Math.round((totalCarbG / targetCarbG) * 100) : 0;
+            document.getElementById('compCarbRatio').textContent = `${carbRatio}%`;
+            document.getElementById('barCarb').style.width = `${Math.min(100, carbRatio)}%`;
+            document.getElementById('totalCarbsCount').textContent = totalCarbsCount.toFixed(1);
+
+            // Protein card
+            document.getElementById('actualProPct').textContent = actualProPct;
+            document.getElementById('actualProDisplay').textContent = Math.round(totalProG);
+            document.getElementById('compTargetPro').textContent = Math.round(targetProG);
+            const proRatio = targetProG > 0 ? Math.round((totalProG / targetProG) * 100) : 0;
+            document.getElementById('compProRatio').textContent = `${proRatio}%`;
+            document.getElementById('barPro').style.width = `${Math.min(100, proRatio)}%`;
+            document.getElementById('totalMeatServings').textContent = Number.isInteger(totalMeatServings) ? totalMeatServings : totalMeatServings.toFixed(1);
+            document.getElementById('totalMeatKcal').textContent = Math.round(totalMeatKcal).toLocaleString();
+
+            // Fat card
+            document.getElementById('actualFatPct').textContent = actualFatPct;
+            document.getElementById('actualFatDisplay').textContent = Math.round(totalFatG);
+            document.getElementById('compTargetFat').textContent = Math.round(targetFatG);
+            const fatRatio = targetFatG > 0 ? Math.round((totalFatG / targetFatG) * 100) : 0;
+            document.getElementById('compFatRatio').textContent = `${fatRatio}%`;
+            document.getElementById('barFat').style.width = `${Math.min(100, fatRatio)}%`;
+            const diffFat = Math.round(totalFatG - targetFatG);
+            document.getElementById('diffFatText').textContent = `ต่างจากเป้าหมาย: ${diffFat > 0 ? '+' : ''}${diffFat} g`;
+        }
+
+        /**
+         * ============================================================================
+         * ส่วนที่ 6: ตัวจัดการเหตุการณ์ (EVENT HANDLERS)
+         * ============================================================================
+         */
+        window.selectGroup = function(groupId) {
+            state.activeGroup = groupId;
+            const cfg = POPULATION_CONFIGS[groupId];
+            state.age = cfg.defaultAge;
+            document.getElementById('inputAge').value = state.age;
+
+            // ตั้งค่าสัดส่วนสารอาหารเริ่มต้นของกลุ่มนั้น
+            state.macroPct = { ...cfg.defaultMacro };
+            document.getElementById('pctCarb').value = state.macroPct.carb;
+            document.getElementById('pctPro').value = state.macroPct.pro;
+            document.getElementById('pctFat').value = state.macroPct.fat;
+
+            renderGroupTabs();
+            populateGroupSelects();
+            updateAllCalculations();
+        };
+
+        window.selectFormula = function(formulaId) {
+            state.selectedFormula = formulaId;
+            updateAllCalculations();
+        };
+
+        window.updateMealServing = function(foodId, mealIdx, rawVal) {
+            const val = Math.max(0, parseFloat(rawVal) || 0);
+            state.meals[foodId][mealIdx] = val;
+            updateAllCalculations();
+        };
+
+        window.stepMealServing = function(foodId, mealIdx, delta) {
+            const current = state.meals[foodId][mealIdx] || 0;
+            const next = Math.max(0, Math.round((current + delta) * 10) / 10);
+            state.meals[foodId][mealIdx] = next;
+            const inputEl = document.getElementById(`meal_${foodId}_${mealIdx}`);
+            if (inputEl) inputEl.value = next;
+            updateAllCalculations();
+        };
+
+        function syncMealInputsFromState() {
+            FOOD_EXCHANGES.forEach(item => {
+                for (let i = 0; i < 5; i++) {
+                    const el = document.getElementById(`meal_${item.id}_${i}`);
+                    if (el) el.value = state.meals[item.id][i];
+                }
+            });
+        }
+
+        // เชื่อมต่อ Event Listeners เมื่อโหลดหน้าเว็บเสร็จสมบูรณ์
+        window.addEventListener('DOMContentLoaded', () => {
+            initEmptyMeals();
+            renderGroupTabs();
+            populateGroupSelects();
+            buildExchangeTable();
+
+            // ปุ่มเลือกเพศ
+            document.querySelectorAll('.gender-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    state.gender = btn.dataset.gender;
+                    updateAllCalculations();
+                });
+            });
+
+            // ช่องกรอกอายุ น้ำหนัก ส่วนสูง
+            document.getElementById('inputAge').addEventListener('input', (e) => {
+                state.age = Math.max(1, parseFloat(e.target.value) || 0);
+                updateAllCalculations();
+            });
+            document.getElementById('inputWeight').addEventListener('input', (e) => {
+                state.weight = Math.max(1, parseFloat(e.target.value) || 0);
+                updateAllCalculations();
+            });
+            document.getElementById('inputHeight').addEventListener('input', (e) => {
+                state.height = Math.max(1, parseFloat(e.target.value) || 0);
+                updateAllCalculations();
+            });
+
+            // ตัวเลือก Activity / Stress / QuickFactor / GoalAdjust
+            document.getElementById('selectActivity').addEventListener('change', (e) => {
+                state.activityFactor = parseFloat(e.target.value);
+                updateAllCalculations();
+            });
+            document.getElementById('selectStress').addEventListener('change', (e) => {
+                state.stressFactor = parseFloat(e.target.value);
+                updateAllCalculations();
+            });
+            document.getElementById('selectQuickFactor').addEventListener('change', (e) => {
+                document.getElementById('autoQuickFactor').checked = false;
+                state.quickFactor = parseFloat(e.target.value);
+                updateAllCalculations();
+            });
+            document.getElementById('autoQuickFactor').addEventListener('change', () => {
+                updateAllCalculations();
+            });
+            document.getElementById('selectGoalAdjust').addEventListener('change', (e) => {
+                document.getElementById('autoGoalAdjust').checked = false;
+                state.goalAdjust = parseFloat(e.target.value);
+                updateAllCalculations();
+            });
+            document.getElementById('autoGoalAdjust').addEventListener('change', () => {
+                updateAllCalculations();
+            });
+
+            // ปรับ % สารอาหารหลัก
+            ['Carb', 'Pro', 'Fat'].forEach(macro => {
+                document.getElementById(`pct${macro}`).addEventListener('input', (e) => {
+                    state.macroPct[macro.toLowerCase()] = Math.max(0, Math.min(100, parseFloat(e.target.value) || 0));
+                    updateAllCalculations();
+                });
+            });
+
+            // ปุ่มคืนค่าเริ่มต้นสัดส่วนสารอาหาร
+            document.getElementById('resetMacroBtn').addEventListener('click', () => {
+                const cfg = POPULATION_CONFIGS[state.activeGroup];
+                state.macroPct = { ...cfg.defaultMacro };
+                document.getElementById('pctCarb').value = state.macroPct.carb;
+                document.getElementById('pctPro').value = state.macroPct.pro;
+                document.getElementById('pctFat').value = state.macroPct.fat;
+                updateAllCalculations();
+            });
+
+            // ปุ่มคืนค่าเริ่มต้นข้อมูลพื้นฐาน
+            document.getElementById('resetProfileBtn').addEventListener('click', () => {
+                const cfg = POPULATION_CONFIGS[state.activeGroup];
+                state.gender = 'male';
+                state.age = cfg.defaultAge;
+                state.weight = 65;
+                state.height = 165;
+                document.getElementById('inputAge').value = state.age;
+                document.getElementById('inputWeight').value = state.weight;
+                document.getElementById('inputHeight').value = state.height;
+                document.getElementById('autoGoalAdjust').checked = true;
+                document.getElementById('autoQuickFactor').checked = true;
+                populateGroupSelects();
+                updateAllCalculations();
+            });
+
+            // ปุ่มโหลดตัวอย่างการจัดมื้อ
+            document.getElementById('loadSampleMealsBtn').addEventListener('click', () => {
+                FOOD_EXCHANGES.forEach(item => {
+                    state.meals[item.id] = [...(SAMPLE_MEAL_SERVINGS[item.id] || [0, 0, 0, 0, 0])];
+                });
+                syncMealInputsFromState();
+                updateAllCalculations();
+            });
+
+            // ปุ่มล้างตัวเลขตารางอาหาร
+            document.getElementById('clearMealsBtn').addEventListener('click', () => {
+                initEmptyMeals();
+                syncMealInputsFromState();
+                updateAllCalculations();
+            });
+
+            // คำนวณครั้งแรกเมื่อเปิดหน้าเว็บ
+            updateAllCalculations();
+        });
+    </script>
+</body>
+</html>
